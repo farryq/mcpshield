@@ -1,0 +1,22 @@
+name: 'mcpshield MCP & Skill Security Audit'
+description: 'Audit MCP configs and SKILL.md files for prompt injection, unpinned supply-chain risks, and plaintext secrets.'
+inputs:
+  dir:
+    description: 'Directory to scan'
+    required: false
+    default: '.'
+  fail-on-high:
+    description: 'Fail CI on critical or high severity findings'
+    required: false
+    default: 'true'
+runs:
+  using: 'composite'
+  steps:
+    - name: Run mcpshield
+      shell: bash
+      run: |
+        ARGS="${{ inputs.dir }} --format markdown"
+        if [ "${{ inputs.fail-on-high }}" = "true" ]; then
+          ARGS="$ARGS --fail-on-high"
+        fi
+        npx -y @farryq/mcpshield $ARGS >> "$GITHUB_STEP_SUMMARY"
