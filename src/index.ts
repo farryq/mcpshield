@@ -1,12 +1,17 @@
-export { renderHtmlReport, renderMarkdownReport, renderTerminalReport } from './reporter.js';
 export {
-  auditMcpConfigJson,
-  auditSkillMarkdown,
   buildDemoReport,
   scanDirectory,
-  summarizeFindings,
   type Severity,
   type ShieldFinding,
   type ShieldReport,
   type ShieldRuleId,
 } from './scanner.js';
+export { renderHtmlReport, renderMarkdownReport, renderTerminalReport } from './reporter.js';
+export {
+  findingFingerprint,
+  saveBaseline,
+  loadBaseline,
+  filterReportWithBaseline,
+  renderSarifReport,
+  type BaselineFile,
+} from './sarif_baseline.js';
