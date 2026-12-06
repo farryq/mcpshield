@@ -11,6 +11,7 @@ import {
   renderSarifReport,
   saveBaseline,
 } from './sarif_baseline.js';
+import { loadConfig } from './config_extra.js';
 
 const program = new Command();
 
@@ -19,10 +20,11 @@ program
   .description(
     '1-second local security & supply-chain auditor for MCP configs & SKILL.md — catch tool poisoning, unpinned npx, and leaked env secrets.'
   )
-  .version('0.2.0')
+  .version('0.3.0')
   .argument('[dir]', 'Workspace directory to scan', '.')
   .option('-f, --format <type>', 'Output format: table | json | markdown | html | sarif', 'table')
   .option('-o, --out <path>', 'Write report to file')
+  .option('--config <path>', 'Path to .mcpshieldrc.json config file')
   .option('--ignore-rule <list>', 'Comma-separated rule IDs to ignore')
   .option('--save-baseline <path>', 'Save current findings as baseline JSON')
   .option('--baseline <path>', 'Filter out findings present in baseline JSON')
@@ -30,15 +32,16 @@ program
   .option('--demo', 'Run with realistic demo MCP & skill vulnerabilities', false)
   .action((dir: string, opts) => {
     try {
+      const cfg = opts.demo ? {} : loadConfig(dir, opts.config ? String(opts.config) : undefined);
       let report = opts.demo ? buildDemoReport() : scanDirectory(dir);
 
-      if (opts.ignoreRule) {
-        const ignore = new Set(
-          String(opts.ignoreRule)
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        );
+      const ignoreList = [
+        ...(cfg.ignoreRules ?? []),
+        ...(opts.ignoreRule ? String(opts.ignoreRule).split(',').map((s) => s.trim()) : []),
+      ].filter(Boolean);
+
+      if (ignoreList.length > 0) {
+        const ignore = new Set(ignoreList);
         const kept = report.findings.filter((f) => !ignore.has(f.id));
         const counts = { critical: 0, high: 0, medium: 0, low: 0 };
         for (const f of kept) counts[f.severity]++;
@@ -50,8 +53,9 @@ program
         console.log(chalk.green(`✓ Baseline saved (${saved.count} finding(s))`));
       }
 
-      if (!opts.demo && opts.baseline && fs.existsSync(String(opts.baseline))) {
-        report = filterReportWithBaseline(report, loadBaseline(String(opts.baseline))).report;
+      const effBaseline = opts.baseline ? String(opts.baseline) : cfg.baseline;
+      if (!opts.demo && effBaseline && fs.existsSync(effBaseline)) {
+        report = filterReportWithBaseline(report, loadBaseline(effBaseline)).report;
       }
 
       const fmt = String(opts.format).toLowerCase();
@@ -71,7 +75,8 @@ program
         console.log(output);
       }
 
-      if (!opts.demo && opts.failOnHigh && (report.counts.critical > 0 || report.counts.high > 0)) {
+      const effFail = Boolean(opts.failOnHigh) || Boolean(cfg.failOnHigh);
+      if (!opts.demo && effFail && (report.counts.critical > 0 || report.counts.high > 0)) {
         process.exitCode = 1;
       }
     } catch (err) {
