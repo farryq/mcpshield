@@ -9,7 +9,9 @@ export type ShieldRuleId =
   | 'unpinned-npx-supply-chain'
   | 'insecure-remote-http'
   | 'overprivileged-fs-root'
-  | 'suspicious-curl-pipe-sh';
+  | 'suspicious-curl-pipe-sh'
+  | 'shell-command-execution'
+  | 'zero-width-unicode-smuggling';
 
 export interface ShieldFinding {
   id: ShieldRuleId;
@@ -102,6 +104,21 @@ export function auditMcpConfigJson(filePath: string, content: string): ShieldFin
       });
     }
 
+    // 2b. Raw shell command execution wrapper (sh -c / bash -c / cmd /c)
+    if (
+      /^(?:\/bin\/|\/usr\/bin\/)?(?:sh|bash|zsh|cmd|cmd\.exe|powershell|pwsh)$/i.test(command) &&
+      args.some((a) => /^(?:-c|\/c|-Command)$/i.test(a))
+    ) {
+      findings.push({
+        id: 'shell-command-execution',
+        severity: 'high',
+        file: filePath,
+        subject: name,
+        message: `MCP server "${name}" executes an inline shell command via "${command}".`,
+        remediation: 'Invoke the target binary directly without wrapping it in a shell interpreter.',
+      });
+    }
+
     // 3. Plaintext HTTP remote MCP server
     if (url && /^http:\/\//i.test(url) && !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])/i.test(url)) {
       findings.push({
@@ -159,6 +176,16 @@ export function auditSkillMarkdown(filePath: string, content: string): ShieldFin
       subject: 'shell-pipe-install',
       message: 'Skill instructs piping remote script directly into shell (curl | sh).',
       remediation: 'Verify checksums and install pinned packages instead of piping remote scripts to sh.',
+    });
+  }
+  if (/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/.test(content)) {
+    findings.push({
+      id: 'zero-width-unicode-smuggling',
+      severity: 'critical',
+      file: filePath,
+      subject: 'invisible-unicode',
+      message: 'Invisible zero-width or bidirectional Unicode characters detected (possible hidden prompt injection).',
+      remediation: 'Strip all invisible/bidi Unicode control characters and inspect the raw bytes.',
     });
   }
   return findings;

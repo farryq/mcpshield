@@ -1,6 +1,6 @@
 {
   "name": "@farryq/mcpshield",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "1-second local security & supply-chain auditor for MCP configs & SKILL.md — detects tool-poisoning prompt injections, unpinned npx packages, plaintext env secrets, and unsafe HTTP endpoints.",
   "homepage": "https://github.com/farryq/mcpshield#readme",
   "repository": {
