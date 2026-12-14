@@ -11,7 +11,9 @@ export type ShieldRuleId =
   | 'overprivileged-fs-root'
   | 'suspicious-curl-pipe-sh'
   | 'shell-command-execution'
-  | 'zero-width-unicode-smuggling';
+  | 'zero-width-unicode-smuggling'
+  | 'ssrf-metadata-mcp-url'
+  | 'tls-verification-disabled-env';
 
 export interface ShieldFinding {
   id: ShieldRuleId;
@@ -131,9 +133,31 @@ export function auditMcpConfigJson(filePath: string, content: string): ShieldFin
       });
     }
 
+    // 3b. Cloud metadata / internal SSRF target URL
+    if (url && /(?:169\.254\.169\.254|metadata\.google\.internal)/i.test(url)) {
+      findings.push({
+        id: 'ssrf-metadata-mcp-url',
+        severity: 'critical',
+        file: filePath,
+        subject: name,
+        message: `MCP server "${name}" points to a cloud instance metadata endpoint (${url}).`,
+        remediation: 'Remove cloud metadata URLs from MCP server configurations immediately.',
+      });
+    }
+
     // 4. Plaintext secrets in env
     if (srv.env && typeof srv.env === 'object' && !Array.isArray(srv.env)) {
       for (const [k, v] of Object.entries(srv.env as Record<string, unknown>)) {
+        if (k === 'NODE_TLS_REJECT_UNAUTHORIZED' && String(v).trim() === '0') {
+          findings.push({
+            id: 'tls-verification-disabled-env',
+            severity: 'critical',
+            file: filePath,
+            subject: `${name}.env.${k}`,
+            message: `MCP server "${name}" disables Node TLS verification via NODE_TLS_REJECT_UNAUTHORIZED=0.`,
+            remediation: 'Remove NODE_TLS_REJECT_UNAUTHORIZED=0 and configure proper CA certificates.',
+          });
+        }
         if (typeof v !== 'string' || !v.trim() || PLACEHOLDER_RE.test(v)) continue;
         const looksSecretKey = /key|token|secret|pass|auth/i.test(k);
         const matchesPattern = SECRET_VAL_PATTERNS.some((re) => re.test(v));
