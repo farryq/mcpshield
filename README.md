@@ -29,3 +29,12 @@ npx @farryq/mcpshield . --format html --out mcpshield-report.html
 ## License
 
 [MIT](LICENSE) © 2026 mcpshield contributors
+
+
+## v0.6.0 Auto-Harden Workflow
+
+Replace hardcoded API keys in `mcp.json` with `${ENV_VAR}` references and strip `NODE_TLS_REJECT_UNAUTHORIZED=0` in one command:
+
+```bash
+npx @farryq/mcpshield --harden .cursor/mcp.json -o .cursor/mcp.hardened.json
+```

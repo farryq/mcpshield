@@ -6,6 +6,7 @@ export {
   type ShieldReport,
   type ShieldRuleId,
 } from './scanner.js';
+export { hardenMcpConfig, type HardenMcpResult } from './config_extra.js';
 export { renderHtmlReport, renderMarkdownReport, renderTerminalReport } from './reporter.js';
 export {
   findingFingerprint,

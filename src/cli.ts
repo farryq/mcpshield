@@ -11,7 +11,7 @@ import {
   renderSarifReport,
   saveBaseline,
 } from './sarif_baseline.js';
-import { loadConfig } from './config_extra.js';
+import { hardenMcpConfig, loadConfig } from './config_extra.js';
 
 const program = new Command();
 
@@ -20,10 +20,11 @@ program
   .description(
     '1-second local security & supply-chain auditor for MCP configs & SKILL.md — catch tool poisoning, unpinned npx, and leaked env secrets.'
   )
-  .version('0.3.0')
+  .version('0.6.0')
   .argument('[dir]', 'Workspace directory to scan', '.')
   .option('-f, --format <type>', 'Output format: table | json | markdown | html | sarif', 'table')
   .option('-o, --out <path>', 'Write report to file')
+  .option('--harden <file>', 'Auto-harden an mcp.json file (replace hardcoded env secrets with ${VAR} & strip NODE_TLS_REJECT_UNAUTHORIZED=0)')
   .option('--config <path>', 'Path to .mcpshieldrc.json config file')
   .option('--ignore-rule <list>', 'Comma-separated rule IDs to ignore')
   .option('--save-baseline <path>', 'Save current findings as baseline JSON')
@@ -32,6 +33,18 @@ program
   .option('--demo', 'Run with realistic demo MCP & skill vulnerabilities', false)
   .action((dir: string, opts) => {
     try {
+      if (opts.harden && !opts.demo) {
+        const src = path.resolve(String(opts.harden));
+        const res = hardenMcpConfig(fs.readFileSync(src, 'utf8'));
+        const dest = opts.out ? path.resolve(String(opts.out)) : src;
+        fs.writeFileSync(dest, res.hardenedJson, 'utf8');
+        console.log(
+          chalk.green(`✓ Hardened ${dest}`) +
+            chalk.gray(` (redactedSecrets=${res.redactedSecrets}, removedInsecureTls=${res.removedInsecureTls})`)
+        );
+        return;
+      }
+
       const cfg = opts.demo ? {} : loadConfig(dir, opts.config ? String(opts.config) : undefined);
       let report = opts.demo ? buildDemoReport() : scanDirectory(dir);
 
