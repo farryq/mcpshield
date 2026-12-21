@@ -20,15 +20,17 @@ program
   .description(
     '1-second local security & supply-chain auditor for MCP configs & SKILL.md — catch tool poisoning, unpinned npx, and leaked env secrets.'
   )
-  .version('0.6.0')
+  .version('0.7.0')
   .argument('[dir]', 'Workspace directory to scan', '.')
-  .option('-f, --format <type>', 'Output format: table | json | markdown | html | sarif', 'table')
+  .option('-f, --format <type>', 'Output format: table | json | markdown | html | sarif | summary', 'table')
   .option('-o, --out <path>', 'Write report to file')
   .option('--harden <file>', 'Auto-harden an mcp.json file (replace hardcoded env secrets with ${VAR} & strip NODE_TLS_REJECT_UNAUTHORIZED=0)')
+  .option('--dry-run', 'Preview --harden output without modifying the file', false)
   .option('--config <path>', 'Path to .mcpshieldrc.json config file')
   .option('--ignore-rule <list>', 'Comma-separated rule IDs to ignore')
   .option('--save-baseline <path>', 'Save current findings as baseline JSON')
   .option('--baseline <path>', 'Filter out findings present in baseline JSON')
+  .option('--fail-on <severity>', 'Exit with code 1 on findings at or above severity: critical | high | medium | low')
   .option('--fail-on-high', 'Exit with code 1 if any critical or high finding is detected', false)
   .option('--demo', 'Run with realistic demo MCP & skill vulnerabilities', false)
   .action((dir: string, opts) => {
@@ -37,6 +39,14 @@ program
         const src = path.resolve(String(opts.harden));
         const res = hardenMcpConfig(fs.readFileSync(src, 'utf8'));
         const dest = opts.out ? path.resolve(String(opts.out)) : src;
+        if (opts.dryRun) {
+          console.log(
+            chalk.yellow(`[dry-run] Would harden ${dest}`) +
+              chalk.gray(` (redactedSecrets=${res.redactedSecrets}, removedInsecureTls=${res.removedInsecureTls})`)
+          );
+          console.log(res.hardenedJson);
+          return;
+        }
         fs.writeFileSync(dest, res.hardenedJson, 'utf8');
         console.log(
           chalk.green(`✓ Hardened ${dest}`) +
@@ -77,6 +87,8 @@ program
       else if (fmt === 'markdown') output = renderMarkdownReport(report);
       else if (fmt === 'html') output = renderHtmlReport(report);
       else if (fmt === 'sarif') output = renderSarifReport(report);
+      else if (fmt === 'summary')
+        output = `mcpshield: ${report.findings.length} finding(s) | critical=${report.counts.critical}, high=${report.counts.high}, medium=${report.counts.medium}, low=${report.counts.low}`;
       else output = renderTerminalReport(report);
 
       if (opts.out) {
@@ -91,6 +103,13 @@ program
       const effFail = Boolean(opts.failOnHigh) || Boolean(cfg.failOnHigh);
       if (!opts.demo && effFail && (report.counts.critical > 0 || report.counts.high > 0)) {
         process.exitCode = 1;
+      }
+      if (!opts.demo && opts.failOn) {
+        const order = ['low', 'medium', 'high', 'critical'];
+        const threshold = order.indexOf(String(opts.failOn).toLowerCase());
+        if (threshold >= 0 && report.findings.some((f) => order.indexOf(f.severity) >= threshold)) {
+          process.exitCode = 1;
+        }
       }
     } catch (err) {
       console.error(chalk.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
